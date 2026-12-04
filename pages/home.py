@@ -1,3 +1,4 @@
+import html
 import json
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
@@ -121,28 +122,92 @@ st.html("""
             padding-bottom: 6px;
             letter-spacing: 0.5px;
         }
+
+        .grocery-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 6px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .grocery-item input[type="checkbox"] {
+            accent-color: #4a6b53;
+            width: 16px;
+            height: 16px;
+            cursor: pointer;
+        }
+
+        .grocery-item input[type="checkbox"]:checked + span {
+            text-decoration: line-through;
+            color: #8c8577;
+            opacity: 0.75;
+        }
     </style>
 """)
 
 spacer_col, recipe_col, spacer_col, groceries_col, spacer_col = st.columns([0.5, 2, 1, 2, 0.5])
+plan = st.session_state.get("current_plan")
 
 # recipe on notebook paper
 with recipe_col:
-    st.markdown("""
-    <div class="notebook-page">
-        <div class="paper-title">Personalized Recipe</div>
-        <p>Your personalized recipe will appear here.</p>
-    </div>
-    """, unsafe_allow_html=True)
+    if plan and "personalized_recipe" in plan:
+        recipe = plan["personalized_recipe"]
+        ingredients_html = "".join(f"<li>{item}</li>" for item in recipe.get("ingredients", []))
+        directions_html = "".join(f"<li>{step}</li>" for step in recipe.get("directions", []))
+
+        st.markdown(f"""
+            <div class="notebook-page">
+                <div class="paper-title">{recipe.get("title", "Personalized Recipe")}</div>
+                <p><b>Prep time:</b> {recipe.get("prep_time", "--")} | <b>Cook time:</b> {recipe.get("cook_time", "--")} | <b>Servings:</b> {recipe.get("servings", "--")}</p>
+                <p><b>Ingredients:</b></p>
+                <ul>{ingredients_html}</ul>
+                <p><b>Directions:</b></p>
+                <ol>{directions_html}</ol>
+            </div>
+        """, unsafe_allow_html=True)
+    else:
+        st.markdown("""
+            <div class="notebook-page">
+                <div class="paper-title">Personalized Recipe</div>
+                <p>Your personalized recipe will appear here.</p>
+            </div>
+        """, unsafe_allow_html=True)
 
 # groceries on ripped page
 with groceries_col:
-    st.markdown("""
-    <div class="ripped-paper">
-        <div class="paper-title">Grocery List</div>
-        <p>Your grocery list will appear here.</p>
-    </div>
-    """, unsafe_allow_html=True)
+    if plan:
+        pantry_used = ", ".join(plan.get("pantry_items_used", [])) or "None"
+        grocery_items = plan.get("grocery_items_to_buy", [])
+        if grocery_items:
+            groceries_html = "".join(
+                f'<label class="grocery-item"><input type="checkbox"><span>{html.escape(str(g.get("item", "")))} — <b>${float(g.get("estimated_cost", 0)):.2f}</b></span></label>'
+                for g in grocery_items
+            )
+        else:
+            groceries_html = "<p style='margin: 0;'>Nothing to buy; you already have everything!</p>"
+
+        total = float(plan.get("estimated_total", 0.0))
+
+        st.markdown(f"""
+            <div class="ripped-paper">
+                <div class="paper-title">Grocery List</div>
+                <p style="margin: 0 0 10px 0;"><b>From your pantry:</b> {pantry_used}</p>
+                <p style="margin: 0 0 6px 0;"><b>Items to buy:</b></p>
+                <ul style="list-style-type: '☐ '; margin: 0; padding-left: 20px;">{groceries_html}</ul>
+                <div style="margin-top: 28px; border-top: 1px dashed #c4baa4; padding-top: 8px;">
+                    <p style="margin: 0;"><b>Estimated total:</b> ${total:.2f}</p>
+                </div>
+            </div>
+        """, unsafe_allow_html=True)
+    else:
+        st.markdown("""
+            <div class="ripped-paper">
+                <div class="paper-title">Grocery List</div>
+                <p>Your grocery list will appear here.</p>
+            </div>
+        """, unsafe_allow_html=True)
 
 llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", temperature=0.2)
 chain = get_prompt_template() | llm | StrOutputParser()

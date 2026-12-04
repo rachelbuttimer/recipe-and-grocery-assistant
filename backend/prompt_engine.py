@@ -14,14 +14,18 @@ def get_prompt_template() -> ChatPromptTemplate:
   ])
 
 # formats the user profile for the prompt template
-def build_prompt_input(user_query: str, scraped_recipe: str | None = None) -> dict:
+def build_prompt_input(user_query: str, scraped_recipe: str | None = None, has_history: bool = False) -> dict:
   profile = db.get_user_profile() or {}
   url = extract_url(user_query)
 
   if url:
-      context = scrape_recipe_url(url)
+    context = scrape_recipe_url(url)
+  elif has_history:
+    # iterative refinement turn -> don't pull unrelated RAG recipes
+    context = "Active recipe is in chat history. Modify the existing recipe based on the user's request unless they explicitly ask for a completely different dish."
   else:
-      context = retrieve_relevant_recipes(user_query, k=3)
+    # initial turn -> retrieve top-k matching recipes from ChromaDB
+    context = retrieve_relevant_recipes(user_query, k=3)
 
   return {
       "kitchen_equipment": ", ".join(profile.get("kitchen_equipment", [])) or "none",
