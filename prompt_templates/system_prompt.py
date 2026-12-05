@@ -25,6 +25,8 @@ SYSTEM_PROMPT = """
     Output Structure:
         Return ONLY valid JSON matching this exact structure (no extra comments):
             {{
+                "is_new_dish": <boolean: true ONLY if the user asked for a completely different dish rather than modifying or asking a question about the current recipe>,
+                "assistant_message": "<string>",
                 "personalized_recipe": {{
                     "title": "<string: name of the dish>",
                     "prep_time": "<string: estimated prep time>",
@@ -38,7 +40,6 @@ SYSTEM_PROMPT = """
                     {{"item": "<string: missing ingredient name and quantity>", "estimated_cost": <float: estimated price in USD>}}
                 ],
                 "estimated_total": <float: sum of grocery_items_to_buy costs>,
-                "weekly_budget": <float: user's weekly budget>,
-                "within_budget": <boolean: true if estimated_total <= weekly_budget, else false>
+                "weekly_budget": <float: user's weekly budget>
             }}
 """

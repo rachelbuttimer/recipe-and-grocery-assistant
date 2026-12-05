@@ -1,10 +1,14 @@
 import html
 import json
+import uuid
 import streamlit as st
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.output_parsers import StrOutputParser
 from langchain_google_genai import ChatGoogleGenerativeAI
+from backend import db
 from backend.prompt_engine import build_prompt_input, get_prompt_template
+
+db.init_db()
 
 # initialize session memory on first load
 if "chat_history" not in st.session_state:
@@ -12,6 +16,14 @@ if "chat_history" not in st.session_state:
 
 if "current_plan" not in st.session_state:
     st.session_state.current_plan = None
+
+# initialize from SQLite
+if "saved_recipes" not in st.session_state:
+    st.session_state.saved_recipes = db.get_all_saved_recipes()
+
+if "active_recipe_id" not in st.session_state:
+    existing_ids = list(st.session_state.saved_recipes.keys())
+    st.session_state.active_recipe_id = existing_ids[-1] if existing_ids else None
 
 st.set_page_config(layout="wide")
 
@@ -147,20 +159,158 @@ st.html("""
     </style>
 """)
 
-spacer_col, recipe_col, spacer_col, groceries_col, spacer_col = st.columns([0.5, 2, 1, 2, 0.5])
-plan = st.session_state.get("current_plan")
+# initialize multi-recipe session storage
+if "saved_recipes" not in st.session_state:
+    st.session_state.saved_recipes = {}
+
+if "active_recipe_id" not in st.session_state:
+    st.session_state.active_recipe_id = None
+
+active_recipe = st.session_state.saved_recipes.get(st.session_state.active_recipe_id)
+llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", temperature=0.2)
+chain = get_prompt_template() | llm | StrOutputParser()
+user_prompt = st.chat_input("Ask for a recipe, paste a URL, or refine a previous request", max_chars=1000)
+MAX_PROMPT_TOKENS = 8000
+
+if user_prompt:
+    with st.spinner("Updating your recipe and grocery list..."):
+        current_history = active_recipe["chat_history"] if active_recipe else []
+        has_history = len(current_history) > 0
+
+        # build profile + RAG/URL context
+        inputs = build_prompt_input(user_prompt, has_history=has_history)
+        inputs["chat_history"] = current_history
+
+        # calculate token count for the full assembled payload before invoking
+        formatted_messages = get_prompt_template().format_messages(**inputs)
+        token_count = llm.get_num_tokens_from_messages(formatted_messages)
+
+        # invoke Gemini with this recipe's conversation history
+        raw_response = chain.invoke(inputs)
+        clean_json = raw_response.strip().removeprefix("```json").removesuffix("```").strip()
+        parsed_plan = json.loads(clean_json)
+        dish_title = parsed_plan.get("personalized_recipe", {}).get("title", "Untitled Recipe")
+
+        if parsed_plan.get("is_new_dish") and active_recipe is not None:
+            # leave the previous recipe untouched in saved_recipes and start a fresh entry
+            new_id = str(uuid.uuid4())[:8]
+            st.session_state.saved_recipes[new_id] = {"title": dish_title, "chat_history": [], "versions": [],}
+            st.session_state.active_recipe_id = new_id
+            active_recipe = st.session_state.saved_recipes[new_id]
+
+        # if starting from nothing, create and auto-save a new recipe entry
+        if active_recipe is None:
+            new_id = str(uuid.uuid4())[:8]
+            st.session_state.saved_recipes[new_id] = {"title": dish_title, "chat_history": [], "versions": [],}
+            st.session_state.active_recipe_id = new_id
+            active_recipe = st.session_state.saved_recipes[new_id]
+
+        # update title, LLM history, UI version history, and token stats
+        active_recipe["title"] = dish_title
+        active_recipe["chat_history"].append(HumanMessage(content=user_prompt))
+        active_recipe["chat_history"].append(AIMessage(content=raw_response))
+        active_recipe["versions"].append({
+            "prompt": user_prompt,
+            "plan": parsed_plan,
+            "tokens": token_count,
+            "input_chars": len(user_prompt),
+        })
+
+        # save to SQLite so it persists across reloads
+        db.upsert_saved_recipe(
+            recipe_id=st.session_state.active_recipe_id,
+            title=active_recipe["title"],
+            chat_history=active_recipe["chat_history"],
+            versions=active_recipe["versions"],
+        )
+        st.rerun()
+
+# saved recipes tab bar
+if st.session_state.saved_recipes:
+    st.caption("Saved Recipes")
+    recipe_items = list(st.session_state.saved_recipes.items())
+
+    # create columns for each saved recipe tab + 1 column for '+ New Recipe'
+    tab_cols = st.columns([2] * len(recipe_items) + [1.5], gap="small")
+
+    for idx, (rec_id, rec_data) in enumerate(recipe_items):
+        with tab_cols[idx]:
+            btn_col, del_col = st.columns([5, 1], gap="small")
+            is_active = rec_id == st.session_state.active_recipe_id
+            short_title = rec_data["title"][:22] + ("..." if len(rec_data["title"]) > 22 else "")
+
+            with btn_col:
+                if st.button(
+                    short_title,
+                    key=f"select_{rec_id}",
+                    type="primary" if is_active else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state.active_recipe_id = rec_id
+                    st.rerun()
+
+            with del_col:
+                if st.button("✕", key=f"del_{rec_id}", help=f"Delete {rec_data['title']}"):
+                    db.delete_saved_recipe(rec_id)
+                    del st.session_state.saved_recipes[rec_id]
+                    if st.session_state.active_recipe_id == rec_id:
+                        remaining = list(st.session_state.saved_recipes.keys())
+                        st.session_state.active_recipe_id = remaining[-1] if remaining else None
+                    st.rerun()
+
+    with tab_cols[-1]:
+        if st.button("＋ New Recipe", use_container_width=True):
+            # current recipe is already saved in saved_recipes; opening a blank canvas auto-saves it
+            st.session_state.active_recipe_id = None
+            st.rerun()
+
+# UI versioning bar (for the currently active recipe)
+active_plan = None
+active_recipe = st.session_state.saved_recipes.get(st.session_state.active_recipe_id)
+
+if active_recipe and active_recipe["versions"]:
+    versions = active_recipe["versions"]
+    version_labels = [
+        f"v{i + 1}: {v['prompt'][:30]}{'...' if len(v['prompt']) > 30 else ''}"
+        for i, v in enumerate(versions)
+    ]
+
+    selected_ver = st.pills(
+        "Iteration Version",
+        options=version_labels,
+        default=version_labels[-1],
+        key=f"ver_pills_{st.session_state.active_recipe_id}",
+        label_visibility="collapsed",
+    )
+
+    ver_idx = version_labels.index(selected_ver) if selected_ver else -1
+    selected_entry = versions[ver_idx]
+    active_plan = selected_entry["plan"]
+
+    # display character and token usage for this turn
+    tokens = selected_entry.get("tokens", 0)
+    chars = selected_entry.get("input_chars", 0)
+    pct_used = (tokens / MAX_PROMPT_TOKENS) * 100
+    st.caption(f"Input: {chars:,} chars | Full context: {tokens:,} / {MAX_PROMPT_TOKENS:,} tokens ({pct_used:.1f}%)")
+
+    # AI assistant response note (summarizes changes or answers cooking questions)
+    ai_msg = active_plan.get("assistant_message", "Your recipe and grocery list are ready below.")
+    with st.chat_message("assistant"):
+        st.markdown(ai_msg)
+
+_, recipe_col, _, groceries_col, _ = st.columns([0.5, 2, 1, 2, 0.5])
 
 # recipe on notebook paper
 with recipe_col:
-    if plan and "personalized_recipe" in plan:
-        recipe = plan["personalized_recipe"]
-        ingredients_html = "".join(f"<li>{item}</li>" for item in recipe.get("ingredients", []))
-        directions_html = "".join(f"<li>{step}</li>" for step in recipe.get("directions", []))
+    if active_plan and "personalized_recipe" in active_plan:
+        recipe = active_plan["personalized_recipe"]
+        ingredients_html = "".join(f"<li>{html.escape(str(item))}</li>" for item in recipe.get("ingredients", []))
+        directions_html = "".join(f"<li>{html.escape(str(step))}</li>" for step in recipe.get("directions", []))
 
         st.markdown(f"""
             <div class="notebook-page">
-                <div class="paper-title">{recipe.get("title", "Personalized Recipe")}</div>
-                <p><b>Prep time:</b> {recipe.get("prep_time", "--")} | <b>Cook time:</b> {recipe.get("cook_time", "--")} | <b>Servings:</b> {recipe.get("servings", "--")}</p>
+                <div class="paper-title">{html.escape(str(recipe.get("title", "Personalized Recipe")))}</div>
+                <p><b>Prep time:</b> {html.escape(str(recipe.get("prep_time", "--")))} | <b>Cook time:</b> {html.escape(str(recipe.get("cook_time", "--")))} | <b>Servings:</b> {html.escape(str(recipe.get("servings", "--")))}</p>
                 <p><b>Ingredients:</b></p>
                 <ul>{ingredients_html}</ul>
                 <p><b>Directions:</b></p>
@@ -177,9 +327,9 @@ with recipe_col:
 
 # groceries on ripped page
 with groceries_col:
-    if plan:
-        pantry_used = ", ".join(plan.get("pantry_items_used", [])) or "None"
-        grocery_items = plan.get("grocery_items_to_buy", [])
+    if active_plan:
+        pantry_used = html.escape(", ".join(active_plan.get("pantry_items_used", [])) or "None")
+        grocery_items = active_plan.get("grocery_items_to_buy", [])
         if grocery_items:
             groceries_html = "".join(
                 f'<label class="grocery-item"><input type="checkbox"><span>{html.escape(str(g.get("item", "")))} — <b>${float(g.get("estimated_cost", 0)):.2f}</b></span></label>'
@@ -188,14 +338,14 @@ with groceries_col:
         else:
             groceries_html = "<p style='margin: 0;'>Nothing to buy; you already have everything!</p>"
 
-        total = float(plan.get("estimated_total", 0.0))
+        total = float(active_plan.get("estimated_total", 0.0))
 
         st.markdown(f"""
             <div class="ripped-paper">
                 <div class="paper-title">Grocery List</div>
                 <p style="margin: 0 0 10px 0;"><b>From your pantry:</b> {pantry_used}</p>
                 <p style="margin: 0 0 6px 0;"><b>Items to buy:</b></p>
-                <ul style="list-style-type: '☐ '; margin: 0; padding-left: 20px;">{groceries_html}</ul>
+                <div style="margin: 0; padding-left: 4px;">{groceries_html}</div>
                 <div style="margin-top: 28px; border-top: 1px dashed #c4baa4; padding-top: 8px;">
                     <p style="margin: 0;"><b>Estimated total:</b> ${total:.2f}</p>
                 </div>
@@ -208,28 +358,3 @@ with groceries_col:
                 <p>Your grocery list will appear here.</p>
             </div>
         """, unsafe_allow_html=True)
-
-llm = ChatGoogleGenerativeAI(model="gemini-3.5-flash-lite", temperature=0.2)
-chain = get_prompt_template() | llm | StrOutputParser()
-user_prompt = st.chat_input("Ask for a recipe, paste a URL, or refine a previous request", max_chars=1000)
-
-if user_prompt:
-    with st.spinner("Updating your recipe and grocery list..."):
-        # build profile + RAG/URL context
-        inputs = build_prompt_input(user_prompt)
-        inputs["chat_history"] = st.session_state.chat_history
-        # invoke Gemini with full conversation history
-        raw_response = chain.invoke(inputs)
-
-        # save turn to session memory
-        st.session_state.chat_history.append(HumanMessage(content=user_prompt))
-        st.session_state.chat_history.append(AIMessage(content=raw_response))
-
-        # parse JSON for the recipe/grocery cards
-        clean_json = raw_response.strip().removeprefix("```json").removesuffix("```").strip()
-        st.session_state.current_plan = json.loads(clean_json)
-
-    formatted_messages = get_prompt_template().format_messages(**inputs)
-    token_count = llm.get_num_tokens_from_messages(formatted_messages)
-
-    st.caption(f"Input received: {len(user_prompt)} characters ({token_count:,} total prompt tokens)")

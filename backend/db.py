@@ -4,7 +4,10 @@ from contextlib import closing
 import json
 from pathlib import Path
 
-DB_PATH = Path("data/user_profile.db")
+from langchain.messages import AIMessage, HumanMessage
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+DB_PATH = ROOT_DIR / "data" / "user_profile.db"
 
 # ensures the assets directory exists and returns a database connection
 def get_connection():
@@ -22,17 +25,24 @@ def init_db():
         # automatically commits (saves changes)
         with conn:
             cursor = conn.cursor()
-            cursor.execute(
-                """
-                    CREATE TABLE IF NOT EXISTS user_profile(
-                        id INTEGER PRIMARY KEY,
-                        kitchen_equipment TEXT,
-                        pantry_ingredients TEXT,
-                        dietary_restrictions TEXT,
-                        weekly_budget REAL
-                    )
-                """
-            )
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS user_profile(
+                    id INTEGER PRIMARY KEY,
+                    kitchen_equipment TEXT,
+                    pantry_ingredients TEXT,
+                    dietary_restrictions TEXT,
+                    weekly_budget REAL
+                )
+            """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS saved_recipes (
+                    id TEXT PRIMARY KEY,
+                    title TEXT NOT NULL,
+                    chat_history TEXT NOT NULL,
+                    versions TEXT NOT NULL,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
 
 # saves the active user profile
 def save_user_profile(kitchen_equipment, pantry_ingredients, dietary_restrictions, weekly_budget):
@@ -69,3 +79,51 @@ def get_user_profile():
             "dietary_restrictions": json.loads(row["dietary_restrictions"] or "[]"),
             "weekly_budget": row["weekly_budget"],
         }
+
+def upsert_saved_recipe(recipe_id: str, title: str, chat_history: list, versions: list):
+    serialized_history = [
+        {"role": "human" if isinstance(msg, HumanMessage) else "ai", "content": msg.content}
+        for msg in chat_history
+    ]
+
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                """
+                INSERT INTO saved_recipes (id, title, chat_history, versions, updated_at)
+                VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ON CONFLICT(id) DO UPDATE SET
+                    title = excluded.title,
+                    chat_history = excluded.chat_history,
+                    versions = excluded.versions,
+                    updated_at = CURRENT_TIMESTAMP
+                """,
+                (recipe_id, title, json.dumps(serialized_history), json.dumps(versions)),
+            )
+
+def get_all_saved_recipes() -> dict:
+    with closing(get_connection()) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, title, chat_history, versions FROM saved_recipes ORDER BY updated_at ASC")
+        rows = cursor.fetchall()
+
+    recipes = {}
+    for row in rows:
+        raw_history = json.loads(row["chat_history"] or "[]")
+        reconstructed_history = [
+            HumanMessage(content=m["content"]) if m["role"] == "human" else AIMessage(content=m["content"])
+            for m in raw_history
+        ]
+        recipes[row["id"]] = {
+            "title": row["title"],
+            "chat_history": reconstructed_history,
+            "versions": json.loads(row["versions"] or "[]"),
+        }
+    return recipes
+
+def delete_saved_recipe(recipe_id: str):
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.cursor()
+            cursor.execute("DELETE FROM saved_recipes WHERE id = ?", (recipe_id,))
