@@ -20,17 +20,27 @@ def retrieve_relevant_recipes(user_query: str, k: int = 3) -> str:
     and formats them into a single context string for prompt injection.
     """
     if not CHROMA_PATH.exists():
-        return "No local recipe knowledge base found."
+        return (
+            "NO_LOCAL_RECIPES: Local recipe database not initialized. "
+            "Generate a reliable, well-tested recipe directly from your culinary knowledge "
+            "while strictly honoring the user's profile constraints."
+        )
 
-    vectorstore = get_vectorstore()
-    docs = vectorstore.similarity_search(user_query, k=k)
+    try:
+        vectorstore = get_vectorstore()
+        docs = vectorstore.similarity_search(user_query, k=k)
+    except Exception as e:
+        return f"RETRIEVAL_ERROR ({type(e).__name__}): Generate a recipe directly using the user's profile."
 
     if not docs:
-        return "No matching reference recipes found in the database."
+        return (
+            "NO_MATCHING_RECIPES: No close matches found in the local dataset. "
+            "Create an original recipe tailored to the user's request, pantry, equipment, and budget."
+        )
 
-    formatted_recipes = []
-
-    for i, doc in enumerate(docs, start=1):
-        formatted_recipes.append(f"--- Reference Recipe {i} ---\n{doc.page_content}")
-
+    formatted_recipes = [
+        f"--- Reference Recipe {idx} ---\n{doc.page_content}"
+        for idx, doc in enumerate(docs, start=1)
+    ]
+    
     return "\n\n".join(formatted_recipes)

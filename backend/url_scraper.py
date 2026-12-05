@@ -21,11 +21,18 @@ def scrape_recipe_url(url: str) -> str:
     fetches a recipe webpage and extracts structured recipe details using
     recipe-scrapers, or cleaned BeautifulSoup text if unsupported
     """
-    response = requests.get(url, headers=HEADERS, timeout=10)
+    try:
+        response = requests.get(url, headers=HEADERS, timeout=10)
 
-    response.raise_for_status()
+        response.raise_for_status()
 
-    html = response.text
+        html = response.text
+    except requests.exceptions.RequestException as e:
+        return (
+            f"URL_SCRAPE_FAILED: Could not access {url} ({type(e).__name__}). "
+            "Inform the user in assistant_message that the link could not be read directly,"
+            " and generate the best matching recipe based on the URL slug/title and the user's profile instead."
+        )
 
     # structured extraction with recipe-scrapers
     try:

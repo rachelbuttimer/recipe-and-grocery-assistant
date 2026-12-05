@@ -174,21 +174,29 @@ MAX_PROMPT_TOKENS = 8000
 
 if user_prompt:
     with st.spinner("Updating your recipe and grocery list..."):
-        current_history = active_recipe["chat_history"] if active_recipe else []
-        has_history = len(current_history) > 0
+        try:
+            current_history = active_recipe["chat_history"] if active_recipe else []
+            has_history = len(current_history) > 0
 
-        # build profile + RAG/URL context
-        inputs = build_prompt_input(user_prompt, has_history=has_history)
-        inputs["chat_history"] = current_history
+            # build profile + RAG/URL context
+            inputs = build_prompt_input(user_prompt, has_history=has_history)
+            inputs["chat_history"] = current_history
 
-        # calculate token count for the full assembled payload before invoking
-        formatted_messages = get_prompt_template().format_messages(**inputs)
-        token_count = llm.get_num_tokens_from_messages(formatted_messages)
+            # calculate token count for the full assembled payload before invoking
+            formatted_messages = get_prompt_template().format_messages(**inputs)
+            token_count = llm.get_num_tokens_from_messages(formatted_messages)
 
-        # invoke Gemini with this recipe's conversation history
-        raw_response = chain.invoke(inputs)
-        clean_json = raw_response.strip().removeprefix("```json").removesuffix("```").strip()
-        parsed_plan = json.loads(clean_json)
+            # invoke Gemini with this recipe's conversation history
+            raw_response = chain.invoke(inputs)
+            clean_json = raw_response.strip().removeprefix("```json").removesuffix("```").strip()
+            parsed_plan = json.loads(clean_json)
+        except json.JSONDecodeError:
+            st.error("The assistant returned an unexpected format. Please try submitting your request again.")
+            st.stop()
+        except Exception as e:
+            st.error(f"Could not generate a response right now ({type(e).__name__}). Please check your connection or API key and try again.")
+            st.stop()
+
         dish_title = parsed_plan.get("personalized_recipe", {}).get("title", "Untitled Recipe")
 
         if parsed_plan.get("is_new_dish") and active_recipe is not None:
@@ -339,6 +347,19 @@ with groceries_col:
             groceries_html = "<p style='margin: 0;'>Nothing to buy; you already have everything!</p>"
 
         total = float(active_plan.get("estimated_total", 0.0))
+        budget = float(active_plan.get("weekly_budget", 0.0))
+        within_budget = active_plan.get("within_budget", True)
+
+        if budget > 0 and not within_budget:
+            budget_status_html = (
+                f"<p style='color: #b91c1c; font-weight: bold;'>"
+                f"⚠️ Over Budget: ${total:.2f} / ${budget:.2f} (+${total - budget:.2f})"
+                f"</p>"
+            )
+        elif budget > 0:
+            budget_status_html = f"<p style='color: #15803d;'><b>Within Budget:</b> ${total:.2f} / ${budget:.2f}</p>"
+        else:
+            budget_status_html = f"<p><b>Estimated Total:</b> ${total:.2f} <i>(No budget set)</i></p>"
 
         st.markdown(f"""
             <div class="ripped-paper">
