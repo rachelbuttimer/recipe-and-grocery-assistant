@@ -1,0 +1,49 @@
+{
+  "equipment": [
+    "air fryer", "baking sheet", "blender", "cast iron skillet", "colander",
+    "cutting board", "dutch oven", "food processor", "grill", "hand mixer",
+    "immersion blender", "instant pot", "loaf pan", "measuring cups",
+    "microwave", "mixing bowls", "muffin tin", "oven", "pan", "pot",
+    "rice cooker", "rolling pin", "saucepan", "slow cooker", "stand mixer",
+    "stove", "toaster oven", "whisk", "wok"
+  ],
+  "pantry": {
+    "Dairy": [
+      "butter", "cheddar cheese", "cottage cheese", "cream cheese", "eggs",
+      "feta cheese", "greek yogurt", "heavy cream", "milk", "mozzarella",
+      "parmesan", "sour cream"
+    ],
+    "Meat & Protein": [
+      "bacon", "beef", "black beans", "chicken breast", "chicken thighs",
+      "chickpeas", "ground beef", "ground turkey", "ham", "lentils", "pork",
+      "salmon", "shrimp", "tofu", "tuna"
+    ],
+    "Fruit": [
+      "apples", "avocado", "bananas", "blueberries", "lemons", "limes",
+      "oranges", "strawberries", "tomatoes"
+    ],
+    "Vegetables": [
+      "bell peppers", "broccoli", "cabbage", "carrots", "cauliflower",
+      "celery", "corn", "cucumber", "garlic", "green beans", "jalapeno",
+      "kale", "mushrooms", "onions", "potatoes", "spinach", "sweet potatoes",
+      "zucchini"
+    ],
+    "Grains & Baking": [
+      "all-purpose flour", "baking powder", "baking soda", "bread",
+      "brown sugar", "cornstarch", "oats", "pasta", "quinoa", "rice",
+      "sugar", "tortillas"
+    ],
+    "Oils, Sauces & Condiments": [
+      "apple cider vinegar", "balsamic vinegar", "broth", "canola oil",
+      "coconut milk", "dijon mustard", "honey", "hot sauce", "ketchup",
+      "maple syrup", "mayonnaise", "olive oil", "peanut butter", "sesame oil",
+      "soy sauce", "tomato paste", "vegetable oil", "worcestershire sauce"
+    ],
+    "Spices & Herbs": [
+      "basil", "bay leaves", "black pepper", "cayenne", "chili powder",
+      "cilantro", "cinnamon", "cumin", "curry powder", "garlic powder",
+      "ginger", "italian seasoning", "onion powder", "oregano", "paprika",
+      "parsley", "red pepper flakes", "rosemary", "salt", "thyme", "turmeric"
+    ]
+  }
+}

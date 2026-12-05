@@ -55,5 +55,11 @@ SYSTEM_PROMPT = """
                 ],
                 "estimated_total": <float: sum of grocery_items_to_buy costs>,
                 "weekly_budget": <float: user's weekly budget>
+                "discovered_options": {{
+                    "ingredients": [
+                        {{"name": "<lowercase base ingredient without quantities/prep, e.g. 'tahini'>", "category": "<one of: Dairy, Meat & Protein, Fruit, Vegetables, Grains & Baking, Oils, Sauces & Condiments, Spices & Herbs, Other>"}}
+                    ],
+                    "equipment": ["<lowercase tool name used in recipe, e.g. 'immersion blender'>"]
+                }},
             }}
 """

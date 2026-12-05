@@ -8,9 +8,10 @@ from langchain.messages import AIMessage, HumanMessage
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 DB_PATH = ROOT_DIR / "data" / "user_profile.db"
+CATALOG_PATH = ROOT_DIR / "data" / "catalog_options.json"
 
-# ensures the assets directory exists and returns a database connection
 def get_connection():
+    """ensures the assets directory exists and returns a database connection"""
     # creates parent directory
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
@@ -18,8 +19,8 @@ def get_connection():
     conn.row_factory = (sqlite3.Row)
     return conn
 
-# creates the user_profile table
 def init_db():
+    """creates user_profile, saved_recipes, and catalog_options tables"""
     # automatically closes conn
     with closing(get_connection()) as conn:
         # automatically commits (saves changes)
@@ -43,9 +44,18 @@ def init_db():
                     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS catalog_options (
+                    kind TEXT NOT NULL,      -- 'equipment' or 'pantry'
+                    category TEXT NOT NULL,  -- e.g., 'Dairy', 'Vegetables', or 'General'
+                    item TEXT NOT NULL,
+                    PRIMARY KEY (kind, item)
+                )
+            """)
+    seed_catalog_from_json()
 
-# saves the active user profile
 def save_user_profile(kitchen_equipment, pantry_ingredients, dietary_restrictions, weekly_budget):
+    """saves the active user profile"""
     with closing(get_connection()) as conn:
         with conn:
             cursor = conn.cursor()
@@ -63,8 +73,8 @@ def save_user_profile(kitchen_equipment, pantry_ingredients, dietary_restriction
                 )
             )
 
-# retrieves the active user profile
 def get_user_profile():
+    """retrieves the active user profile"""
     with closing(get_connection()) as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT * FROM user_profile WHERE id = 1")
@@ -127,3 +137,68 @@ def delete_saved_recipe(recipe_id: str):
         with conn:
             cursor = conn.cursor()
             cursor.execute("DELETE FROM saved_recipes WHERE id = ?", (recipe_id,))
+
+def seed_catalog_from_json():
+    """loads baseline options from data/catalog_options.json if not already present"""
+    if not CATALOG_PATH.exists():
+        return
+
+    data = json.loads(CATALOG_PATH.read_text(encoding="utf-8"))
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.cursor()
+            for eq in data.get("equipment", []):
+                cursor.execute(
+                    "INSERT OR IGNORE INTO catalog_options (kind, category, item) VALUES ('equipment', 'General', ?)",
+                    (eq.strip().lower(),),
+                )
+            for category, items in data.get("pantry", {}).items():
+                for item in items:
+                    cursor.execute(
+                        "INSERT OR IGNORE INTO catalog_options (kind, category, item) VALUES ('pantry', ?, ?)",
+                        (category, item.strip().lower()),
+                    )
+
+def add_catalog_options(new_ingredients: list[dict] | None = None, new_equipment: list[str] | None = None):
+    """adds newly discovered recipe items to selectable options without altering user_profile"""
+    valid_categories = {
+        "Dairy", "Meat & Protein", "Fruit", "Vegetables",
+        "Grains & Baking", "Oils, Sauces & Condiments", "Spices & Herbs", "Other"
+    }
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.cursor()
+            for eq in new_equipment or []:
+                clean_eq = str(eq).strip().lower()
+                if clean_eq:
+                    cursor.execute(
+                        "INSERT OR IGNORE INTO catalog_options (kind, category, item) VALUES ('equipment', 'General', ?)",
+                        (clean_eq,),
+                    )
+            for entry in new_ingredients or []:
+                name = str(entry.get("name", "")).strip().lower()
+                cat = entry.get("category", "Other")
+                if cat not in valid_categories:
+                    cat = "Other"
+                if name:
+                    cursor.execute(
+                        "INSERT OR IGNORE INTO catalog_options (kind, category, item) VALUES ('pantry', ?, ?)",
+                        (cat, name),
+                    )
+
+def get_catalog_options() -> dict:
+    """returns sorted equipment list and categorized pantry dictionary"""
+    with closing(get_connection()) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT kind, category, item FROM catalog_options ORDER BY item ASC")
+        rows = cursor.fetchall()
+
+    equipment = []
+    pantry: dict[str, list[str]] = {}
+    for row in rows:
+        if row["kind"] == "equipment":
+            equipment.append(row["item"])
+        else:
+            pantry.setdefault(row["category"], []).append(row["item"])
+
+    return {"equipment": equipment, "pantry": pantry}

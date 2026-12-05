@@ -190,6 +190,9 @@ if user_prompt:
             raw_response = chain.invoke(inputs)
             clean_json = raw_response.strip().removeprefix("```json").removesuffix("```").strip()
             parsed_plan = json.loads(clean_json)
+            discovered = parsed_plan.get("discovered_options", {})
+            
+            db.add_catalog_options(new_ingredients=discovered.get("ingredients", []), new_equipment=discovered.get("equipment", []))
         except json.JSONDecodeError:
             st.error("The assistant returned an unexpected format. Please try submitting your request again.")
             st.stop()

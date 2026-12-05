@@ -44,13 +44,9 @@ else:
 
     st.title("Edit Profile")
     
-    kitchen_equipment_options = ["air fryer", "oven", "microwave", "pan", "pot", "stove"]
-    dairy_options = ["butter", "cheese", "greek yogurt", "milk"]
-    meat_options = ["beef", "chicken", "pork", "salmon"]
-    fruit_options = ["apples", "bananas", "oranges", "tomatoes"]
-    vegetable_options = ["broccoli", "carrots", "corn", "green beans", "potatoes", "spinach", "sweet potatoes"]
-    oil_options = ["canola oil", "olive oil", "vegetable oil"]
-    spice_options = ["basil", "cumin", "salt", "oregano", "paprika", "parsley", "pepper"]
+    catalog = db.get_catalog_options()
+    kitchen_equipment_options = catalog["equipment"]
+    pantry_by_category = catalog["pantry"]
     dietary_restriction_options = [
         "dairy free", "gluten free", "lactose free", "nut free", "vegan", "vegetarian", "low sugar", "zero sugar"
     ]
@@ -64,44 +60,19 @@ else:
         key="edit_kitchen_equipment"
     ) or []
 
+    pantry_ingredients = []
+
     st.write("<small>What pantry ingredients do you have?</small>", unsafe_allow_html=True)
     with st.container(border=True):
-        dairy = st.pills(
-            "Dairy", 
-            dairy_options, 
-            default=[item for item in saved_pantry_ingredients if item in dairy_options],
-            selection_mode="multi",
-            key="edit_dairy"
-        ) or []
-        meat = st.pills(
-            "Meat", 
-            meat_options, 
-            default=[item for item in saved_pantry_ingredients if item in meat_options],
-            selection_mode="multi",
-            key="edit_meat"
-        ) or []
-        fruit = st.pills(
-            "Fruit", 
-            fruit_options, 
-            default=[item for item in saved_pantry_ingredients if item in fruit_options],
-            selection_mode="multi",
-            key="edit_fruit"
-        ) or []
-        vegetables = st.pills(
-            "Vegetables", 
-            vegetable_options, 
-            default=[item for item in saved_pantry_ingredients if item in vegetable_options],
-            selection_mode="multi",
-            key="edit_vegetables"
+        for category, options in pantry_by_category.items():
+            selected = st.pills(
+                category,
+                options,
+                default=[x for x in saved_pantry_ingredients if x in options],
+                selection_mode="multi",
+                key=f"edit_pantry_{category}",
             ) or []
-        oils = st.pills(
-            "Oils",
-            oil_options, 
-            default=[item for item in saved_pantry_ingredients if item in oil_options],
-            selection_mode="multi",
-            key="edit_oils"
-        ) or []
-    pantry_ingredients = dairy + meat + fruit + vegetables + oils
+            pantry_ingredients.extend(selected)
 
     dietary_restrictions = st.pills(
         "What dietary restrictions do you have?",
