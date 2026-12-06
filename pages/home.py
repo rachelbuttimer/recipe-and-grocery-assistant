@@ -306,10 +306,10 @@ if active_recipe and active_recipe["versions"]:
 
     # AI assistant response note (summarizes changes or answers cooking questions)
     ai_msg = active_plan.get("assistant_message", "Your recipe and grocery list are ready below.")
-    with st.chat_message("assistant"):
+    with st.chat_message("assistant", avatar="assets/egg_chef.jpg"):
         st.markdown(ai_msg)
 
-_, recipe_col, _, groceries_col, _ = st.columns([0.5, 2, 1, 2, 0.5])
+_, recipe_col, _, groceries_col, _ = st.columns([0.2, 2, 0.2, 2, 0.2])
 
 # recipe on notebook paper
 with recipe_col:
