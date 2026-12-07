@@ -190,6 +190,16 @@ if user_prompt:
             raw_response = chain.invoke(inputs)
             clean_json = raw_response.strip().removeprefix("```json").removesuffix("```").strip()
             parsed_plan = json.loads(clean_json)
+
+            # use exact math so estimated_total never disagrees with itemized costs
+            grocery_items = parsed_plan.get("grocery_items_to_buy", [])
+            true_total = round(sum(float(item.get("estimated_cost", 0.0)) for item in grocery_items), 2)
+            parsed_plan["estimated_total"] = true_total
+            budget_val = float(parsed_plan.get("weekly_budget", 0.0))
+
+            if budget_val > 0:
+                parsed_plan["within_budget"] = true_total <= budget_val
+
             discovered = parsed_plan.get("discovered_options", {})
             
             db.add_catalog_options(new_ingredients=discovered.get("ingredients", []), new_equipment=discovered.get("equipment", []))
@@ -234,6 +244,13 @@ if user_prompt:
             chat_history=active_recipe["chat_history"],
             versions=active_recipe["versions"],
         )
+
+        # automatically select the newly added version on rerun
+        newest_idx = len(active_recipe["versions"]) - 1
+        newest_prompt = active_recipe["versions"][newest_idx]["prompt"]
+        newest_label = f"v{newest_idx + 1}: {newest_prompt[:30]}{'...' if len(newest_prompt) > 30 else ''}"
+        st.session_state[f"ver_pills_{st.session_state.active_recipe_id}"] = newest_label
+
         st.rerun()
 
 # saved recipes tab bar
@@ -306,8 +323,9 @@ if active_recipe and active_recipe["versions"]:
 
     # AI assistant response note (summarizes changes or answers cooking questions)
     ai_msg = active_plan.get("assistant_message", "Your recipe and grocery list are ready below.")
+    safe_ai_msg = ai_msg.replace("$", r"\$")
     with st.chat_message("assistant", avatar="assets/egg_chef.jpg"):
-        st.markdown(ai_msg)
+        st.markdown(safe_ai_msg)
 
 _, recipe_col, _, groceries_col, _ = st.columns([0.2, 2, 0.2, 2, 0.2])
 

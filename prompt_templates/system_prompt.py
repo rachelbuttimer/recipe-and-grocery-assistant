@@ -40,7 +40,6 @@ SYSTEM_PROMPT = """
         Return ONLY valid JSON matching this exact structure (no extra comments):
             {{
                 "is_new_dish": <boolean: true ONLY if the user asked for a completely different dish rather than modifying or asking a question about the current recipe>,
-                "assistant_message": "<string>",
                 "personalized_recipe": {{
                     "title": "<string: name of the dish>",
                     "prep_time": "<string: estimated prep time>",
@@ -61,5 +60,6 @@ SYSTEM_PROMPT = """
                     ],
                     "equipment": ["<lowercase tool name used in recipe, e.g. 'immersion blender'>"]
                 }},
+                "assistant_message": "<string>"
             }}
 """
