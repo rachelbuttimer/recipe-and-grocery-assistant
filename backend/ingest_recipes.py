@@ -22,6 +22,7 @@ DIETARY_COLUMNS = {
     "is_nut_free": "nut free",
     "is_dairy_free": "dairy free",
     "is_gluten_free": "gluten free",
+    "is_low_fodmap": "low fodmap"
 }
 
 def load_recipes(max_recipes=500) -> list[Document]:

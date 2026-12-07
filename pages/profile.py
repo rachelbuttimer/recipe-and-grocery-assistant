@@ -48,7 +48,7 @@ else:
     kitchen_equipment_options = catalog["equipment"]
     pantry_by_category = catalog["pantry"]
     dietary_restriction_options = [
-        "dairy free", "gluten free", "lactose free", "nut free", "vegan", "vegetarian", "low sugar", "zero sugar"
+        "dairy free", "gluten free", "lactose free", "low fodmap", "nut free", "vegan", "vegetarian", "low sugar", "zero sugar"
     ]
     weekly_budget_options = ["$25", "$50", "$75", "$100", "$125", "$150", "$200", "$300", "$400", "$500"]
 
