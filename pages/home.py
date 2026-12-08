@@ -207,7 +207,7 @@ if user_prompt:
             st.error("The assistant returned an unexpected format. Please try submitting your request again.")
             st.stop()
         except Exception as e:
-            st.error(f"Could not generate a response right now ({type(e).__name__}). Please check your connection or API key and try again.")
+            st.exception(e)
             st.stop()
 
         dish_title = parsed_plan.get("personalized_recipe", {}).get("title", "Untitled Recipe")
