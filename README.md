@@ -4,6 +4,44 @@ An AI-powered culinary and meal-planning web application built with Streamlit, L
 
 ---
 
+## Architecture Overview
+
+The application uses a decoupled, four-layer architecture separating the user interface, prompt orchestration, local retrieval/extraction tools, and relational persistence:
+
++-----------------------------------------------------------------------+
+|                       STREAMLIT FRONT-END (UI)                        |
+|  - pages/profile.py: Pill-based profile editor (equipment, pantry,    |
+|    dietary restrictions, weekly budget)                               |
+|  - pages/home.py: Chat input, version pills (v1..vn), saved recipe    |
+|    tabs, Notebook Recipe Card, & Ripped-Paper Grocery Checklist       |
++-----------------------------------+-----------------------------------+
+                                    |
+                                    v
++-----------------------------------------------------------------------+
+|               PROMPT ENGINE & ORCHESTRATION (LangChain)               |
+|  - backend/prompt_engine.py: Fetches SQLite profile, routes context   |
+|    (URL Scraper vs. Multi-Turn Edit vs. ChromaDB RAG), logs assembled |
+|    prompts to logs/assembled_prompts.log                              |
+|  - prompt_templates/system_prompt.py & user_prompt.py                 |
++-----------------+---------------------------------+-------------------+
+                  |                                 |
+                  v                                 v
++-----------------------------------+ +---------------------------------+
+|   RELATIONAL PERSISTENCE          | |   CONTEXT RETRIEVAL & TOOLS     |
+|   (SQLite: data/user_profile.db)  | | - ChromaDB (data/chroma_db/):   |
+| - User profile CRUD               | |   500 embedded Kaggle recipes   |
+| - Saved recipes & version history | | - Scraper (backend/url_scraper):|
+| - Auto-expanding pill catalog     | |   recipe-scrapers + BS4 fallback|
++-----------------------------------+ +---------------------------------+
+                                    |
+                                    v
++-----------------------------------------------------------------------+
+|                    LLM GENERATION (Google Gemini)                     |
+|  - ChatGoogleGenerativeAI (gemini-3.5-flash-lite, temperature=0.2)    |
+|  - Embedding Model: models/gemini-embedding-001                       |
+|  - Chain-of-Thought auditing & strict JSON schema enforcement         |
++-----------------------------------------------------------------------+
+
 ## Prerequisites and Setup
 
 ### 1. Clone the Repository & Install Dependencies
