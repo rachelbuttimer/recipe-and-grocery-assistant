@@ -8,6 +8,7 @@ An AI-powered culinary and meal-planning web application built with Streamlit, L
 
 The application uses a decoupled, four-layer architecture separating the user interface, prompt orchestration, local retrieval/extraction tools, and relational persistence:
 
+```text
 +-----------------------------------------------------------------------+
 |                       STREAMLIT FRONT-END (UI)                        |
 |  - pages/profile.py: Pill-based profile editor (equipment, pantry,    |
@@ -41,6 +42,7 @@ The application uses a decoupled, four-layer architecture separating the user in
 |  - Embedding Model: models/gemini-embedding-001                       |
 |  - Chain-of-Thought auditing & strict JSON schema enforcement         |
 +-----------------------------------------------------------------------+
+```
 
 ## Prerequisites and Setup
 
